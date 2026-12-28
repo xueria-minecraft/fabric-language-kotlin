@@ -1,9 +1,18 @@
 name: Build
-on: [push, pull_request, workflow_dispatch]
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -28,12 +37,36 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./gradlew fetchVersion
 
+      - name: read fetch result
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "tag=$(tr -d '\r\n' < version/tag.txt)" >> "$GITHUB_OUTPUT"
+          echo "kotlin=$(tr -d '\r\n' < version/version.txt)" >> "$GITHUB_OUTPUT"
+          if git diff --quiet -- version/; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: build
+        if: steps.version.outputs.changed == 'true'
         run: ./gradlew build
 
+      - name: commit updated versions
+        if: steps.version.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version/version.txt version/library.json version/tag.txt
+          git commit -m "chore: update upstream versions (${{ steps.version.outputs.tag }})"
+          git pull --rebase
+          git push
+
       - name: upload artifacts
+        if: steps.version.outputs.changed == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: Artifact
           path: build/libs/
-
