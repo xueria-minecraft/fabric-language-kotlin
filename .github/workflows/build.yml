@@ -64,9 +64,17 @@ jobs:
           git pull --rebase --autostash
           git push
 
-      - name: upload artifacts
+      - name: release
         if: steps.version.outputs.changed == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: Artifact
-          path: build/libs/
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" build/libs/*.jar --clobber
+          else
+            gh release create "$TAG" build/libs/*.jar \
+              --title "$TAG" \
+              --target "$(git rev-parse HEAD)" \
+              --generate-notes
+          fi
