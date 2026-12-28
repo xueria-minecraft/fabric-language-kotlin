@@ -61,7 +61,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add version/version.txt version/library.json version/tag.txt
           git commit -m "chore: update upstream versions (${{ steps.version.outputs.tag }})"
-          git pull --rebase
+          git pull --rebase --autostash
           git push
 
       - name: upload artifacts
