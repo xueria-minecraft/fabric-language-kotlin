@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 val modReadableName = providers.gradleProperty("modReadableName").get()
 val modName = providers.gradleProperty("modName").get()
 val modVersion = providers.gradleProperty("modVersion").get()
@@ -5,16 +7,24 @@ val modVersion = providers.gradleProperty("modVersion").get()
 plugins {
     alias(libs.plugins.fish.loom)
     alias(libs.plugins.setup.mite)
-    alias(libs.plugins.kotlin.jvm)
+    id("org.jetbrains.kotlin.jvm")
     alias(libs.plugins.shadow)
-
     alias(libs.plugins.vanniktech.maven.publish)
     signing
+    id("dev.xueria.fetch-version")
 }
+
+val kotlin = file("version/version.txt").readText()
+@Suppress("UNCHECKED_CAST")
+val library = JsonSlurper().parse(file("version/library.json")) as Map<String, String>
+val tag = file("version/tag.txt").readText()
+
 
 val snapshot = false
 
-val fullVersion = modVersion + "+kotlin." + libs.versions.kotlin.get() +
+val baseVersion = tag
+
+val fullVersion = baseVersion +
         if (snapshot) "-SNAPSHOT" else ""
 
 version = fullVersion
@@ -42,7 +52,9 @@ dependencies {
     // Add fish mod loader dependency
     "loader"("com.github.MinecraftIsTooEasy:FishModLoader:3.4.3")
 
-    "bundle"(libs.bundles.kotlin.library)
+    library.forEach { (module, version) ->
+        "bundle"("$module:$version")
+    }
 }
 
 loom {
@@ -65,7 +77,7 @@ tasks.processResources {
     rename("fabric.mod.json", "fml.mod.json")
 
     val properties = mapOf(
-        "version" to modVersion
+        "version" to baseVersion
     )
 
     inputs.properties(properties)
@@ -93,7 +105,6 @@ java {
 tasks.build {
     dependsOn(tasks.shadowJar)
 }
-
 
 signing {
     useGpgCmd()
