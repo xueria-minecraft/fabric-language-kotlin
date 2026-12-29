@@ -54,6 +54,35 @@ jobs:
         if: steps.version.outputs.changed == 'true'
         run: ./gradlew build
 
+      - name: maven publish
+        if: steps.version.outputs.changed == 'true'
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$GPG_PRIVATE_KEY" ]; then
+            echo "::error::Missing GPG_PRIVATE_KEY secret"
+            exit 1
+          fi
+          if [ -z "$ORG_GRADLE_PROJECT_mavenCentralUsername" ] || [ -z "$ORG_GRADLE_PROJECT_mavenCentralPassword" ]; then
+            echo "::error::Missing MAVEN_CENTRAL_USERNAME or MAVEN_CENTRAL_PASSWORD secret"
+            exit 1
+          fi
+
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+
+          KEY_ID="$(gpg --batch --list-secret-keys --with-colons \
+            | awk -F: '$1 == "sec" { print $5; exit }')"
+          test -n "$KEY_ID"
+
+          ./gradlew publishAndReleaseToMavenCentral \
+            -Psigning.gnupg.keyName="$KEY_ID" \
+            -Psigning.gnupg.passphrase="$GPG_PASSPHRASE"
+
       - name: commit updated versions
         if: steps.version.outputs.changed == 'true'
         run: |
